@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, Modal, TextInput, FlatList, TouchableOpacity, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, Modal, TextInput, FlatList, TouchableOpacity, Keyboard } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { X, Search } from 'lucide-react-native';
 
 export default function SearchablePicker({ visible, onClose, onSelect, data, placeholder, searchFunction }) {
@@ -9,18 +10,27 @@ export default function SearchablePicker({ visible, onClose, onSelect, data, pla
     useEffect(() => {
         if (visible) {
             setQuery('');
-            setResults(data);
+            if (searchFunction) {
+                setResults(searchFunction(''));
+            } else {
+                setResults(data);
+            }
         }
-    }, [visible, data]);
-
+    }, [visible, data, searchFunction]);
     const handleSearch = (text) => {
         setQuery(text);
         if (searchFunction) {
             setResults(searchFunction(text));
         } else {
-            // Default simple filter
-            setResults(data.filter(item => item.toLowerCase().includes(text.toLowerCase())));
+            setResults(data.filter(item => (item || '').toLowerCase().includes((text || '').toLowerCase())));
         }
+    };
+
+    const handleSelect = (item) => {
+        onSelect(item);
+        setQuery('');
+        Keyboard.dismiss();
+        onClose();
     };
 
     return (
@@ -51,10 +61,7 @@ export default function SearchablePicker({ visible, onClose, onSelect, data, pla
                     renderItem={({ item }) => (
                         <TouchableOpacity
                             style={styles.item}
-                            onPress={() => {
-                                onSelect(item);
-                                onClose();
-                            }}
+                            onPress={() => handleSelect(item)}
                         >
                             <Text style={styles.itemText}>{item}</Text>
                         </TouchableOpacity>

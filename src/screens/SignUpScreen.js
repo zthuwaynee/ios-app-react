@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Image } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Image, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
-import { saveUser, getUser } from '../utils/auth';
+import { saveUser, getUser, getTrips } from '../utils/auth';
 
 export default function SignUpScreen({ navigation }) {
+  const [isLogin, setIsLogin] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isLogin, setIsLogin] = useState(false); // Toggle between Sign Up and Login
+  const [username, setUsername] = useState('');
 
   const handleAuth = async () => {
     if (!email || !password) {
@@ -15,20 +16,44 @@ export default function SignUpScreen({ navigation }) {
       return;
     }
 
+    if (!isLogin && !username) {
+      Alert.alert('Error', 'Please enter a username');
+      return;
+    }
+
+    if (password.length < 6) {
+      Alert.alert('Error', 'Password must be at least 6 characters');
+      return;
+    }
+
     try {
       if (isLogin) {
         // Login Logic
         const storedUser = await getUser();
+        // In a real app, we'd validate against a list of users. 
+        // Here we check if the stored "current" user matches or just simulate login if no user stored yet.
+
         if (storedUser && storedUser.email === email) {
-          // In a real app we'd check password too, but for prototype just email match
-          navigation.replace('Dashboard');
+          // Check trips to decide where to go
+          const trips = await getTrips();
+          if (trips && trips.length > 0) {
+            navigation.replace('Dashboard');
+          } else {
+            navigation.replace('Welcome');
+          }
         } else {
-          Alert.alert('Error', 'User not found or credentials incorrect');
+          // Mock login for demo purposes if no user stored yet, or fail.
+          if (!storedUser) {
+            Alert.alert('Error', 'No user found. Please sign up.');
+          } else {
+            Alert.alert('Error', 'Invalid credentials.');
+          }
         }
       } else {
         // Sign Up Logic
-        const user = { email, id: Date.now().toString() };
+        const user = { email, username, id: Date.now().toString() };
         await saveUser(user);
+        // New user -> Welcome Onboarding
         navigation.replace('Welcome');
       }
     } catch (error) {
@@ -40,56 +65,79 @@ export default function SignUpScreen({ navigation }) {
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
+      <Image
+        source={{ uri: 'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?ixlib=rb-4.0.3&auto=format&fit=crop&w=1474&q=80' }}
+        style={styles.backgroundImage}
+      />
       <LinearGradient
-        colors={['#4c669f', '#3b5998', '#192f6a']}
-        style={styles.background}
+        colors={['rgba(0,0,0,0.1)', 'rgba(0,0,0,0.8)']}
+        style={styles.gradient}
       />
 
-      <View style={styles.content}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{isLogin ? 'Welcome Back' : 'Create Account'}</Text>
-          <Text style={styles.subtitle}>
-            {isLogin ? 'Sign in to continue your journey' : 'Start your adventure today'}
-          </Text>
-        </View>
-
-        <View style={styles.form}>
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Email</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="hello@example.com"
-              placeholderTextColor="rgba(255,255,255,0.6)"
-              value={email}
-              onChangeText={setEmail}
-              autoCapitalize="none"
-              keyboardType="email-address"
-            />
-          </View>
-
-          <View style={styles.inputContainer}>
-            <Text style={styles.label}>Password</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="••••••••"
-              placeholderTextColor="rgba(255,255,255,0.6)"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-            />
-          </View>
-
-          <TouchableOpacity style={styles.button} onPress={handleAuth}>
-            <Text style={styles.buttonText}>{isLogin ? 'Log In' : 'Sign Up'}</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity onPress={() => setIsLogin(!isLogin)} style={styles.switchAuth}>
-            <Text style={styles.switchText}>
-              {isLogin ? "Don't have an account? Sign Up" : 'Already have an account? Log In'}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.content}
+      >
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <View style={styles.headerContainer}>
+            <Text style={styles.title}>{isLogin ? 'Welcome Back' : 'Start Your Journey'}</Text>
+            <Text style={styles.subtitle}>
+              {isLogin ? 'Sign in to continue planning.' : 'Create an account to save your trips.'}
             </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+          </View>
+
+          <View style={styles.formContainer}>
+            {!isLogin && (
+              <View style={styles.inputContainer}>
+                <Text style={styles.label}>Username</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Traveler123"
+                  placeholderTextColor="#9CA3AF"
+                  value={username}
+                  onChangeText={setUsername}
+                  autoCapitalize="none"
+                />
+              </View>
+            )}
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.label}>Email</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="hello@example.com"
+                placeholderTextColor="#9CA3AF"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+            </View>
+
+            <View style={styles.inputContainer}>
+              <Text style={styles.label}>Password</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="••••••"
+                placeholderTextColor="#9CA3AF"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
+            </View>
+
+            <TouchableOpacity style={styles.button} onPress={handleAuth}>
+              <Text style={styles.buttonText}>{isLogin ? 'Sign In' : 'Sign Up'}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => setIsLogin(!isLogin)} style={styles.switchButton}>
+              <Text style={styles.switchText}>
+                {isLogin ? "Don't have an account? Sign Up" : "Already have an account? Sign In"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -97,24 +145,29 @@ export default function SignUpScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: '#000',
   },
-  background: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    top: 0,
-    bottom: 0,
+  backgroundImage: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0.6,
+  },
+  gradient: {
+    ...StyleSheet.absoluteFillObject,
   },
   content: {
     flex: 1,
-    justifyContent: 'center',
-    padding: 24,
   },
-  header: {
-    marginBottom: 40,
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'flex-end',
+    padding: 24,
+    paddingBottom: 50,
+  },
+  headerContainer: {
+    marginBottom: 32,
   },
   title: {
-    fontSize: 32,
+    fontSize: 36,
     fontWeight: 'bold',
     color: '#fff',
     marginBottom: 8,
@@ -123,53 +176,46 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: 'rgba(255,255,255,0.8)',
   },
-  form: {
+  formContainer: {
     width: '100%',
+    gap: 16,
   },
   inputContainer: {
-    marginBottom: 20,
+    gap: 8,
   },
   label: {
-    fontSize: 14,
     color: '#fff',
-    marginBottom: 8,
+    fontSize: 14,
     fontWeight: '600',
+    marginLeft: 4,
   },
   input: {
     backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
     borderRadius: 12,
     padding: 16,
     fontSize: 16,
     color: '#fff',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
   },
   button: {
     backgroundColor: '#fff',
+    padding: 16,
     borderRadius: 12,
-    padding: 18,
     alignItems: 'center',
-    marginTop: 20,
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-    shadowOpacity: 0.3,
-    shadowRadius: 4.65,
-    elevation: 8,
+    marginTop: 8,
   },
   buttonText: {
-    color: '#3b5998',
-    fontSize: 18,
+    color: '#000',
+    fontSize: 16,
     fontWeight: 'bold',
   },
-  switchAuth: {
-    marginTop: 24,
+  switchButton: {
     alignItems: 'center',
+    marginTop: 16,
   },
   switchText: {
-    color: 'rgba(255,255,255,0.8)',
+    color: '#fff',
     fontSize: 14,
   },
 });

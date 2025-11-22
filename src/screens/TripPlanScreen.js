@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeft, Calendar, MapPin, Clock, Utensils, Ticket } from 'lucide-react-native';
+import { ArrowLeft, MapPin, Utensils, Ticket, Save } from 'lucide-react-native';
 import { StatusBar } from 'expo-status-bar';
+import { saveTrip } from '../utils/auth';
+import { CommonActions } from '@react-navigation/native';
 
 export default function TripPlanScreen({ route, navigation }) {
-    const { trip } = route.params;
+    const { trip, isNewTrip } = route.params;
     const [plan, setPlan] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
 
     useEffect(() => {
         generatePlan();
@@ -15,9 +18,6 @@ export default function TripPlanScreen({ route, navigation }) {
 
     const generatePlan = () => {
         // Mock Algorithm to distribute activities across days
-        // In a real app, this would use the selected hotels, dining, and activities
-        // and intelligently schedule them based on location and duration.
-
         const days = [];
         const startDate = new Date(trip.startDate || Date.now());
         const duration = 5; // Mock duration if not set
@@ -29,7 +29,7 @@ export default function TripPlanScreen({ route, navigation }) {
             days.push({
                 day: i + 1,
                 date: currentDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }),
-                city: trip.cities[i % trip.cities.length], // Rotate cities
+                city: trip.cities ? trip.cities[i % trip.cities.length] : trip.destination,
                 morning: { type: 'Activity', name: 'City Walking Tour', time: '10:00 AM' },
                 lunch: { type: 'Dining', name: 'Local Delicacies Spot', time: '1:00 PM' },
                 afternoon: { type: 'Activity', name: 'Museum Visit', time: '3:00 PM' },
@@ -40,7 +40,36 @@ export default function TripPlanScreen({ route, navigation }) {
         setTimeout(() => {
             setPlan(days);
             setLoading(false);
-        }, 1500); // Simulate processing
+        }, 1500);
+    };
+
+    const handleSaveTrip = async () => {
+        setSaving(true);
+        try {
+            await saveTrip({
+                ...trip,
+                createdAt: new Date().toISOString(),
+                plan: plan // Save the generated plan too if we want
+            });
+
+            Alert.alert('Success', 'Your trip has been saved!', [
+                {
+                    text: 'Go to Dashboard',
+                    onPress: () => {
+                        navigation.dispatch(
+                            CommonActions.reset({
+                                index: 0,
+                                routes: [{ name: 'Dashboard' }],
+                            })
+                        );
+                    }
+                }
+            ]);
+        } catch (error) {
+            Alert.alert('Error', 'Failed to save trip. Please try again.');
+        } finally {
+            setSaving(false);
+        }
     };
 
     if (loading) {
@@ -56,15 +85,22 @@ export default function TripPlanScreen({ route, navigation }) {
             <StatusBar style="dark" />
             <SafeAreaView style={styles.safeArea}>
                 <View style={styles.header}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+                    <TouchableOpacity onPress={() => navigation.canGoBack() && navigation.goBack()} style={styles.backButton}>
                         <ArrowLeft size={24} color="#1A1A1A" />
                     </TouchableOpacity>
                     <Text style={styles.headerTitle}>Your Itinerary</Text>
+                    {isNewTrip && (
+                        <TouchableOpacity onPress={handleSaveTrip} disabled={saving}>
+                            <Save size={24} color={saving ? "#9CA3AF" : "#1A1A1A"} />
+                        </TouchableOpacity>
+                    )}
                 </View>
 
                 <ScrollView contentContainerStyle={styles.content}>
                     <Text style={styles.tripTitle}>{trip.destination} Adventure</Text>
-                    <Text style={styles.tripSubtitle}>{trip.cities.join(' • ')}</Text>
+                    <Text style={styles.tripSubtitle}>
+                        {trip.cities ? trip.cities.join(' • ') : trip.destination}
+                    </Text>
 
                     {plan.map((day) => (
                         <View key={day.day} style={styles.dayCard}>
@@ -88,6 +124,18 @@ export default function TripPlanScreen({ route, navigation }) {
                         </View>
                     ))}
                 </ScrollView>
+
+                {isNewTrip && (
+                    <View style={styles.footer}>
+                        <TouchableOpacity
+                            style={[styles.saveButton, saving && styles.saveButtonDisabled]}
+                            onPress={handleSaveTrip}
+                            disabled={saving}
+                        >
+                            <Text style={styles.saveButtonText}>{saving ? 'Saving...' : 'Save Trip'}</Text>
+                        </TouchableOpacity>
+                    </View>
+                )}
             </SafeAreaView>
         </View>
     );
@@ -134,13 +182,14 @@ const styles = StyleSheet.create({
     header: {
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'space-between',
         padding: 24,
         backgroundColor: '#FFFFFF',
         borderBottomWidth: 1,
         borderBottomColor: '#F3F4F6',
     },
     backButton: {
-        marginRight: 16,
+        padding: 4,
     },
     headerTitle: {
         fontSize: 20,
@@ -150,6 +199,7 @@ const styles = StyleSheet.create({
     content: {
         padding: 24,
         gap: 24,
+        paddingBottom: 100,
     },
     tripTitle: {
         fontSize: 28,
@@ -262,5 +312,25 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '700',
         color: '#1A1A1A',
+    },
+    footer: {
+        padding: 24,
+        backgroundColor: '#FFFFFF',
+        borderTopWidth: 1,
+        borderTopColor: '#F3F4F6',
+    },
+    saveButton: {
+        backgroundColor: '#1A1A1A',
+        padding: 18,
+        borderRadius: 16,
+        alignItems: 'center',
+    },
+    saveButtonDisabled: {
+        backgroundColor: '#9CA3AF',
+    },
+    saveButtonText: {
+        color: '#FFFFFF',
+        fontSize: 16,
+        fontWeight: '700',
     },
 });

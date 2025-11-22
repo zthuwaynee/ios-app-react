@@ -27,7 +27,8 @@ const INTERESTS = [
 ];
 
 export default function InterestsScreen({ route, navigation }) {
-    const { destination, cities, selectedHotels } = route.params;
+    const params = route.params || {};
+    const { destination, cities, selectedHotels } = params.tripData || params;
     const [tripTypes, setTripTypes] = useState([]);
     const [workOptions, setWorkOptions] = useState([]);
     const [selectedInterests, setSelectedInterests] = useState([]);
@@ -51,10 +52,11 @@ export default function InterestsScreen({ route, navigation }) {
     };
 
     const toggleInterest = (id) => {
-        if (selectedInterests.includes(id)) {
-            setSelectedInterests(selectedInterests.filter(i => i !== id));
+        const safeInterests = Array.isArray(selectedInterests) ? selectedInterests : [];
+        if (safeInterests.includes(id)) {
+            setSelectedInterests(safeInterests.filter(i => i !== id));
         } else {
-            setSelectedInterests([...selectedInterests, id]);
+            setSelectedInterests([...safeInterests, id]);
         }
     };
 
@@ -87,7 +89,7 @@ export default function InterestsScreen({ route, navigation }) {
 
                 <ScrollView contentContainerStyle={styles.scrollContent}>
                     <Text style={styles.headerTitle}>Purpose of Stay</Text>
-                    <Text style={styles.headerSubtitle}>Tailoring your trip to {cities.join(', ')}.</Text>
+                    <Text style={styles.headerSubtitle}>Tailoring your trip to {(cities || []).join(', ')}.</Text>
 
                     {/* Trip Type */}
                     <View style={styles.section}>
@@ -184,7 +186,7 @@ export default function InterestsScreen({ route, navigation }) {
 
                 {/* Footer Nav */}
                 <View style={styles.footer}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+                    <TouchableOpacity onPress={() => navigation.canGoBack() && navigation.goBack()} style={styles.backButton}>
                         <ArrowLeft size={20} color="#6B7280" />
                         <Text style={styles.backText}>Back</Text>
                     </TouchableOpacity>
@@ -198,8 +200,8 @@ export default function InterestsScreen({ route, navigation }) {
                         <ArrowRight color="#1A1A1A" size={20} />
                     </TouchableOpacity>
                 </View>
-            </SafeAreaView>
-        </View>
+            </SafeAreaView >
+        </View >
     );
 }
 

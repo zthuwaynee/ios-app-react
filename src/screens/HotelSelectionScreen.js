@@ -1,305 +1,260 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, FlatList, Image, Linking, TextInput, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Image, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowRight, Star, MapPin, ExternalLink, Home, ArrowLeft, ChevronDown, Navigation } from 'lucide-react-native';
 import { StatusBar } from 'expo-status-bar';
-import { getHotelsForCities } from '../data/hotels';
+import { ArrowLeft, MapPin, Star, Search, ExternalLink } from 'lucide-react-native';
 import HeartButton from '../components/HeartButton';
 import SearchablePicker from '../components/SearchablePicker';
-import { COUNTRIES_LIST, searchCountries, getStates, searchStates } from '../data/worldData';
+import { getHotelsForCities } from '../data/hotels';
+import { getCountryData, searchStates } from '../data/worldData';
 
-export default function HotelSelectionScreen({ route, navigation }) {
-    const { cities, country, date } = route.params;
+export default function HotelSelectionScreen({ navigation, route }) {
+    const { tripData } = route.params;
+    const [activeTab, setActiveTab] = useState('find'); // 'find' or 'booked'
 
-    // State
-    const [hasBooked, setHasBooked] = useState(null); // null, true, false
-
-    // Address Form State
-    const [address, setAddress] = useState('');
-    const [apartment, setApartment] = useState('');
-    const [state, setState] = useState('');
-    const [city, setCity] = useState('');
-    const [zipCode, setZipCode] = useState('');
-    const [formCountry, setFormCountry] = useState('');
-    const [countryModalVisible, setCountryModalVisible] = useState(false);
-    const [stateModalVisible, setStateModalVisible] = useState(false);
-
+    // Find Tab State
     const [hotels, setHotels] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
     const [generatingMore, setGeneratingMore] = useState(false);
-    const [bookmarkedHotels, setBookmarkedHotels] = useState([]);
+    const [bookmarks, setBookmarks] = useState({});
 
-    const startSearch = () => {
-        setLoading(true);
+    // Booked Tab State (Address Form)
+    const [hotelName, setHotelName] = useState('');
+    const [street, setStreet] = useState('');
+    const [city, setCity] = useState(tripData.city || '');
+    const [state, setState] = useState(tripData.state || '');
+    const [postalCode, setPostalCode] = useState('');
+
+    // Dynamic Form Labels
+    const [stateLabel, setStateLabel] = useState('State');
+    const [postalLabel, setPostalLabel] = useState('ZIP Code');
+    const [hasStates, setHasStates] = useState(false);
+    const [showStatePicker, setShowStatePicker] = useState(false);
+
+    useEffect(() => {
+        // Load Hotels
         setTimeout(() => {
-            setHotels(getHotelsForCities(cities));
+            const cityList = tripData.cities || (tripData.city ? [tripData.city] : []);
+            let filteredHotels = getHotelsForCities(cityList);
+
+            if (filteredHotels.length === 0) {
+                // Fallback if no hotels found for specific city
+                filteredHotels = getHotelsForCities([]); // Get all
+            }
+
+            setHotels(filteredHotels);
             setLoading(false);
-        }, 2000);
-    };
+        }, 1000);
+
+        // Setup Form Labels
+        const countryData = getCountryData(tripData.country);
+        setHasStates(countryData.hasStates);
+        setPostalLabel(countryData.postalLabel || 'Postal Code');
+    }, [tripData]);
 
     const handleGenerateMore = () => {
         setGeneratingMore(true);
         setTimeout(() => {
-            const moreHotels = getHotelsForCities(cities);
-            setHotels([...hotels, ...moreHotels]);
+            // Append random hotels from the list to simulate more results
+            // In a real app, this would fetch the next page
+            const allHotels = getHotelsForCities([]); // Get all for demo
+            const moreHotels = [...allHotels].sort(() => 0.5 - Math.random()).slice(0, 3);
+            setHotels(prev => [...prev, ...moreHotels]);
             setGeneratingMore(false);
         }, 1500);
     };
 
     const toggleBookmark = (id, isLiked) => {
-        if (isLiked) {
-            setBookmarkedHotels([...bookmarkedHotels, id]);
-        } else {
-            setBookmarkedHotels(bookmarkedHotels.filter(h => h !== id));
-        }
+        setBookmarks(prev => ({ ...prev, [id]: isLiked }));
     };
 
     const handleViewDeal = (hotel) => {
-        // Google Search Link
-        const query = encodeURIComponent(`${hotel.name} ${hotel.city} hotel booking`);
-        const url = `https://www.google.com/search?q=${query}`;
-        Linking.openURL(url);
+        if (hotel.bookingUrl) {
+            Linking.openURL(hotel.bookingUrl);
+        } else {
+            const query = encodeURIComponent(`${hotel.name} ${hotel.city} booking`);
+            Linking.openURL(`https://www.google.com/search?q=${query}`);
+        }
     };
 
-    const handleGetDirections = () => {
-        if (!address || !city || !formCountry) return;
-        // Construct query with address AND destination context
-        const fullAddress = `${address}, ${city}, ${state ? state + ', ' : ''}${formCountry}`;
-        const query = encodeURIComponent(fullAddress);
-        // Use Google Maps URL scheme
-        const url = `https://www.google.com/maps/search/?api=1&query=${query}`;
-        Linking.openURL(url);
-    };
-
-    const handleNext = () => {
-        const manualStay = hasBooked ? {
-            id: 'manual',
-            name: 'My Stay',
-            address: `${address}, ${apartment}, ${city}, ${state} ${zipCode}, ${formCountry}`
-        } : null;
-
-        navigation.navigate('Interests', {
-            destination: country,
-            cities,
-            selectedHotels: manualStay ? [manualStay] : bookmarkedHotels
+    const handleContinue = () => {
+        // Save selection and move to Dining
+        // In real app, we'd validate selection
+        navigation.navigate('Dining', {
+            tripData: {
+                ...tripData,
+                hotel: activeTab === 'booked' ? { name: hotelName, address: `${street}, ${city}, ${state} ${postalCode}` } : null,
+                // If 'find', we might want to force them to select one, or just proceed.
+                // For now, let's assume they can browse and book later.
+            }
         });
     };
 
-    const renderItem = ({ item }) => {
-        const isBookmarked = bookmarkedHotels.includes(item.id);
-
-        return (
-            <View style={styles.card}>
-                <Image source={{ uri: item.image }} style={styles.image} />
-                <View style={styles.cardContent}>
-                    <View style={styles.headerRow}>
-                        <Text style={styles.name}>{item.name}</Text>
-                        <View style={styles.ratingBadge}>
-                            <Star size={12} color="#F59E0B" fill="#F59E0B" />
-                            <Text style={styles.ratingText}>{item.rating}</Text>
-                        </View>
-                    </View>
-
-                    <View style={styles.locationRow}>
-                        <MapPin size={14} color="#6B7280" />
-                        <Text style={styles.cityText}>{item.city}</Text>
-                    </View>
-
-                    <Text style={styles.price}>${item.price} <Text style={styles.perNight}>/ night</Text></Text>
-
-                    <View style={styles.actions}>
-                        <TouchableOpacity style={styles.bookLink} onPress={() => handleViewDeal(item)}>
-                            <Text style={styles.bookLinkText}>View Deal</Text>
-                            <ExternalLink size={14} color="#2563EB" />
-                        </TouchableOpacity>
-
-                        <HeartButton
-                            initialState={isBookmarked}
-                            onPress={(newState) => toggleBookmark(item.id, newState)}
-                        />
-                    </View>
-                </View>
-            </View>
-        );
+    const handleGetDirections = () => {
+        const address = `${street}, ${city}, ${state ? state + ', ' : ''}${tripData.country}`;
+        const query = encodeURIComponent(address);
+        Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${query}`);
     };
-
-    const isFormValid = hasBooked ? (address && city && zipCode && formCountry) : true;
-    const buttonText = (hasBooked === false && bookmarkedHotels.length === 0) ? "Skip" : "Purpose of Stay";
-
-    const getZipLabel = () => {
-        if (formCountry === 'United States') return 'ZIP Code*';
-        if (formCountry === 'United Kingdom' || formCountry === 'Canada') return 'Postal Code*';
-        return 'Postal / ZIP Code*';
-    };
-
-    const availableStates = formCountry ? getStates(formCountry) : [];
 
     return (
         <View style={styles.container}>
             <StatusBar style="dark" />
             <SafeAreaView style={styles.safeArea}>
+                <View style={styles.header}>
+                    <TouchableOpacity onPress={() => navigation.canGoBack() && navigation.goBack()} style={styles.backButton}>
+                        <ArrowLeft size={24} color="#1A1A1A" />
+                    </TouchableOpacity>
+                    <Text style={styles.headerTitle}>Where to stay?</Text>
+                    <View style={{ width: 24 }} />
+                </View>
 
-                {/* Header Nav */}
-                <View style={styles.headerNav}>
-                    <TouchableOpacity onPress={() => navigation.navigate('Welcome')} style={styles.iconButton}>
-                        <Home size={24} color="#1A1A1A" />
+                {/* Tabs */}
+                <View style={styles.tabContainer}>
+                    <TouchableOpacity
+                        style={[styles.tab, activeTab === 'find' && styles.activeTab]}
+                        onPress={() => setActiveTab('find')}
+                    >
+                        <Text style={[styles.tabText, activeTab === 'find' && styles.activeTabText]}>Find me a place</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        style={[styles.tab, activeTab === 'booked' && styles.activeTab]}
+                        onPress={() => setActiveTab('booked')}
+                    >
+                        <Text style={[styles.tabText, activeTab === 'booked' && styles.activeTabText]}>I already booked</Text>
                     </TouchableOpacity>
                 </View>
 
-                <View style={styles.content}>
-                    <Text style={styles.headerTitle}>Where to Stay</Text>
-                    <Text style={styles.headerSubtitle}>Sorted your accommodation yet?</Text>
+                {activeTab === 'find' ? (
+                    <ScrollView contentContainerStyle={styles.listContent}>
+                        {loading ? (
+                            <ActivityIndicator size="large" color="#1A1A1A" style={{ marginTop: 40 }} />
+                        ) : (
+                            <>
+                                {hotels.map((hotel, index) => (
+                                    <View key={`${hotel.id}-${index}`} style={styles.card}>
+                                        <Image source={{ uri: hotel.imageUrl }} style={styles.cardImage} />
+                                        <View style={styles.cardHeader}>
+                                            <View style={styles.ratingContainer}>
+                                                <Star size={14} color="#1A1A1A" fill="#1A1A1A" />
+                                                <Text style={styles.ratingText}>{hotel.rating}</Text>
+                                            </View>
+                                            <HeartButton
+                                                isLiked={bookmarks[hotel.id]}
+                                                onToggle={(val) => toggleBookmark(hotel.id, val)}
+                                            />
+                                        </View>
+                                        <View style={styles.cardBody}>
+                                            <Text style={styles.cardTitle}>{hotel.name}</Text>
+                                            <Text style={styles.cardLocation}>{hotel.city}, {hotel.country}</Text>
+                                            <Text style={styles.cardPrice}>{hotel.price} <Text style={styles.perNight}>/ night</Text></Text>
 
-                    {hasBooked === null ? (
-                        <View style={styles.choiceContainer}>
-                            <TouchableOpacity style={styles.choiceButton} onPress={() => setHasBooked(true)}>
-                                <Text style={styles.choiceText}>Yes, I have booked!</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity style={styles.choiceButtonSecondary} onPress={() => { setHasBooked(false); startSearch(); }}>
-                                <Text style={styles.choiceTextSecondary}>No, find me a place!</Text>
-                            </TouchableOpacity>
-                        </View>
-                    ) : hasBooked ? (
-                        <View style={styles.formContainer}>
-                            <Text style={styles.formTitle}>Add New Address</Text>
+                                            <TouchableOpacity style={styles.dealButton} onPress={() => handleViewDeal(hotel)}>
+                                                <Text style={styles.dealButtonText}>View Deal</Text>
+                                                <ExternalLink size={16} color="#FFFFFF" />
+                                            </TouchableOpacity>
+                                        </View>
+                                    </View>
+                                ))}
 
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.label}>Country*</Text>
-                                <TouchableOpacity style={styles.pickerButton} onPress={() => setCountryModalVisible(true)}>
-                                    <Text style={formCountry ? styles.pickerText : styles.placeholderText}>
-                                        {formCountry || "Select Country"}
-                                    </Text>
-                                    <ChevronDown size={20} color="#6B7280" />
+                                <TouchableOpacity
+                                    style={styles.generateButton}
+                                    onPress={handleGenerateMore}
+                                    disabled={generatingMore}
+                                >
+                                    {generatingMore ? (
+                                        <ActivityIndicator color="#FFFFFF" />
+                                    ) : (
+                                        <>
+                                            <Search size={20} color="#FFFFFF" />
+                                            <Text style={styles.generateButtonText}>Generate More</Text>
+                                        </>
+                                    )}
                                 </TouchableOpacity>
+                            </>
+                        )}
+                    </ScrollView>
+                ) : (
+                    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+                        <ScrollView contentContainerStyle={styles.formContent}>
+                            <Text style={styles.formTitle}>Enter Hotel Details</Text>
+
+                            <View style={styles.inputGroup}>
+                                <Text style={styles.label}>Hotel Name</Text>
+                                <TextInput
+                                    style={styles.input}
+                                    placeholder="e.g. The Ritz-Carlton"
+                                    value={hotelName}
+                                    onChangeText={setHotelName}
+                                />
                             </View>
 
                             <View style={styles.inputGroup}>
-                                <Text style={styles.label}>Address*</Text>
+                                <Text style={styles.label}>Street Address</Text>
                                 <TextInput
                                     style={styles.input}
-                                    value={address}
-                                    onChangeText={setAddress}
                                     placeholder="123 Main St"
+                                    value={street}
+                                    onChangeText={setStreet}
                                 />
                             </View>
 
-                            <View style={styles.inputGroup}>
-                                <TextInput
-                                    style={styles.input}
-                                    value={apartment}
-                                    onChangeText={setApartment}
-                                    placeholder="Apartment, suite, etc"
-                                />
+                            <View style={styles.row}>
+                                <View style={[styles.inputGroup, { flex: 1 }]}>
+                                    <Text style={styles.label}>City</Text>
+                                    <TextInput
+                                        style={styles.input}
+                                        placeholder="City"
+                                        value={city}
+                                        onChangeText={setCity}
+                                    />
+                                </View>
+                                <View style={[styles.inputGroup, { flex: 1 }]}>
+                                    <Text style={styles.label}>{postalLabel}</Text>
+                                    <TextInput
+                                        style={styles.input}
+                                        placeholder={postalLabel}
+                                        value={postalCode}
+                                        onChangeText={setPostalCode}
+                                    />
+                                </View>
                             </View>
 
-                            {availableStates.length > 0 ? (
+                            {hasStates && (
                                 <View style={styles.inputGroup}>
-                                    <Text style={styles.label}>State / Region*</Text>
-                                    <TouchableOpacity style={styles.pickerButton} onPress={() => setStateModalVisible(true)}>
-                                        <Text style={state ? styles.pickerText : styles.placeholderText}>
-                                            {state || "Select State"}
+                                    <Text style={styles.label}>{stateLabel}</Text>
+                                    <TouchableOpacity
+                                        style={styles.input}
+                                        onPress={() => setShowStatePicker(true)}
+                                    >
+                                        <Text style={{ color: state ? '#1A1A1A' : '#9CA3AF' }}>
+                                            {state || `Select ${stateLabel}`}
                                         </Text>
-                                        <ChevronDown size={20} color="#6B7280" />
                                     </TouchableOpacity>
                                 </View>
-                            ) : null}
-
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.label}>City*</Text>
-                                <TextInput
-                                    style={styles.input}
-                                    value={city}
-                                    onChangeText={setCity}
-                                    placeholder="Select city"
-                                />
-                            </View>
-
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.label}>{getZipLabel()}</Text>
-                                <TextInput
-                                    style={styles.input}
-                                    value={zipCode}
-                                    onChangeText={setZipCode}
-                                    placeholder="Enter Code"
-                                />
-                            </View>
-
-                            {/* Get Directions Button */}
-                            <TouchableOpacity
-                                style={[styles.directionsButton, (!address || !city || !formCountry) && styles.buttonDisabled]}
-                                onPress={handleGetDirections}
-                                disabled={!address || !city || !formCountry}
-                            >
-                                <Navigation size={16} color="#2563EB" />
-                                <Text style={styles.directionsText}>Get Directions</Text>
-                            </TouchableOpacity>
-                        </View>
-                    ) : (
-                        <>
-                            {loading ? (
-                                <View style={styles.loadingContainer}>
-                                    <ActivityIndicator size="large" color="#FACC15" />
-                                    <Text style={styles.loadingText}>Generating Your Staycation Home!</Text>
-                                </View>
-                            ) : (
-                                <FlatList
-                                    data={hotels}
-                                    renderItem={renderItem}
-                                    keyExtractor={item => item.id}
-                                    contentContainerStyle={styles.listContent}
-                                    showsVerticalScrollIndicator={false}
-                                    ListFooterComponent={
-                                        <View style={styles.footerLoader}>
-                                            {generatingMore ? (
-                                                <ActivityIndicator size="small" color="#FACC15" />
-                                            ) : (
-                                                <TouchableOpacity style={styles.generateMoreButton} onPress={handleGenerateMore}>
-                                                    <Text style={styles.generateMoreText}>Generate More</Text>
-                                                </TouchableOpacity>
-                                            )}
-                                        </View>
-                                    }
-                                />
                             )}
-                        </>
-                    )}
-                </View>
 
-                {/* Footer Nav */}
+                            <TouchableOpacity style={styles.directionsButton} onPress={handleGetDirections}>
+                                <MapPin size={20} color="#1A1A1A" />
+                                <Text style={styles.directionsText}>Check on Maps</Text>
+                            </TouchableOpacity>
+
+                        </ScrollView>
+                    </KeyboardAvoidingView>
+                )}
+
                 <View style={styles.footer}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                        <ArrowLeft size={20} color="#6B7280" />
-                        <Text style={styles.backText}>Back</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={[styles.button, !isFormValid && styles.buttonDisabled]}
-                        onPress={handleNext}
-                        disabled={!isFormValid}
-                    >
-                        <Text style={styles.buttonText}>{buttonText}</Text>
+                    <TouchableOpacity style={styles.continueButton} onPress={handleContinue}>
+                        <Text style={styles.continueButtonText}>Continue</Text>
                     </TouchableOpacity>
                 </View>
 
                 <SearchablePicker
-                    visible={countryModalVisible}
-                    onClose={() => setCountryModalVisible(false)}
-                    onSelect={(selected) => {
-                        setFormCountry(selected);
-                        setState(''); // Reset state when country changes
-                    }}
-                    data={COUNTRIES_LIST}
-                    placeholder="Select Country"
-                    searchFunction={searchCountries}
-                />
-
-                <SearchablePicker
-                    visible={stateModalVisible}
-                    onClose={() => setStateModalVisible(false)}
+                    visible={showStatePicker}
+                    onClose={() => setShowStatePicker(false)}
                     onSelect={setState}
-                    data={availableStates}
-                    placeholder="Select State"
-                    searchFunction={(q) => searchStates(formCountry, q)}
+                    data={[]}
+                    searchFunction={(q) => searchStates(tripData.country, q)}
+                    placeholder={`Search ${stateLabel}`}
                 />
 
             </SafeAreaView>
@@ -315,159 +270,80 @@ const styles = StyleSheet.create({
     safeArea: {
         flex: 1,
     },
-    headerNav: {
-        paddingHorizontal: 24,
-        paddingTop: 16,
-    },
-    iconButton: {
-        padding: 8,
-        backgroundColor: '#F3F4F6',
-        borderRadius: 12,
-        alignSelf: 'flex-start',
-    },
-    content: {
-        flex: 1,
-        paddingHorizontal: 24,
-        paddingTop: 16,
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 20,
+        paddingVertical: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: '#F3F4F6',
     },
     headerTitle: {
-        fontSize: 32,
-        fontWeight: '800',
-        color: '#1A1A1A',
-        marginBottom: 8,
-    },
-    headerSubtitle: {
-        fontSize: 18,
-        color: '#4B5563',
-        marginBottom: 32,
-    },
-    choiceContainer: {
-        gap: 16,
-        marginTop: 40,
-    },
-    choiceButton: {
-        backgroundColor: '#FACC15',
-        padding: 20,
-        borderRadius: 16,
-        alignItems: 'center',
-    },
-    choiceText: {
         fontSize: 18,
         fontWeight: '700',
         color: '#1A1A1A',
     },
-    choiceButtonSecondary: {
-        backgroundColor: '#F3F4F6',
-        padding: 20,
-        borderRadius: 16,
-        alignItems: 'center',
+    backButton: {
+        padding: 4,
     },
-    choiceTextSecondary: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: '#1A1A1A',
+    tabContainer: {
+        flexDirection: 'row',
+        padding: 16,
+        gap: 12,
     },
-    formContainer: {
-        gap: 16,
-        backgroundColor: '#F9FAFB',
-        padding: 20,
-        borderRadius: 20,
+    tab: {
         flex: 1,
+        paddingVertical: 12,
+        alignItems: 'center',
+        borderRadius: 12,
+        backgroundColor: '#F3F4F6',
     },
-    formTitle: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: '#1A1A1A',
-        marginBottom: 8,
+    activeTab: {
+        backgroundColor: '#1A1A1A',
     },
-    inputGroup: {
-        gap: 6,
-    },
-    label: {
+    tabText: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#374151',
+        color: '#6B7280',
     },
-    input: {
-        backgroundColor: '#FFFFFF',
-        borderWidth: 1,
-        borderColor: '#E5E7EB',
-        borderRadius: 12,
-        padding: 12,
-        fontSize: 16,
-        color: '#1A1A1A',
-    },
-    pickerButton: {
-        backgroundColor: '#FFFFFF',
-        borderWidth: 1,
-        borderColor: '#E5E7EB',
-        borderRadius: 12,
-        padding: 12,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-    },
-    pickerText: {
-        fontSize: 16,
-        color: '#1A1A1A',
-    },
-    placeholderText: {
-        fontSize: 16,
-        color: '#9CA3AF',
-    },
-    loadingContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        gap: 16,
-    },
-    loadingText: {
-        fontSize: 18,
-        fontWeight: '600',
-        color: '#4B5563',
-        textAlign: 'center',
+    activeTabText: {
+        color: '#FFFFFF',
     },
     listContent: {
-        paddingBottom: 24,
+        padding: 20,
         gap: 24,
+        paddingBottom: 100,
     },
     card: {
         backgroundColor: '#FFFFFF',
         borderRadius: 20,
         overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: '#F3F4F6',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.05,
+        shadowOpacity: 0.1,
         shadowRadius: 12,
-        elevation: 3,
+        elevation: 5,
+        borderWidth: 1,
+        borderColor: '#F3F4F6',
     },
-    image: {
+    cardImage: {
         width: '100%',
-        height: 180,
-        backgroundColor: '#F3F4F6',
+        height: 200,
     },
-    cardContent: {
-        padding: 16,
-    },
-    headerRow: {
+    cardHeader: {
+        position: 'absolute',
+        top: 16,
+        left: 16,
+        right: 16,
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
-        marginBottom: 4,
     },
-    name: {
-        fontSize: 18,
-        fontWeight: '700',
-        color: '#1A1A1A',
-        flex: 1,
-        marginRight: 8,
-    },
-    ratingBadge: {
+    ratingContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#FEF3C7',
+        backgroundColor: '#FFFFFF',
         paddingHorizontal: 8,
         paddingVertical: 4,
         borderRadius: 8,
@@ -476,21 +352,25 @@ const styles = StyleSheet.create({
     ratingText: {
         fontSize: 12,
         fontWeight: '700',
-        color: '#D97706',
+        color: '#1A1A1A',
     },
-    locationRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 4,
-        marginBottom: 12,
+    cardBody: {
+        padding: 16,
     },
-    cityText: {
+    cardTitle: {
+        fontSize: 20,
+        fontWeight: '700',
+        color: '#1A1A1A',
+        marginBottom: 4,
+    },
+    cardLocation: {
         fontSize: 14,
         color: '#6B7280',
+        marginBottom: 12,
     },
-    price: {
-        fontSize: 20,
-        fontWeight: '800',
+    cardPrice: {
+        fontSize: 18,
+        fontWeight: '700',
         color: '#1A1A1A',
         marginBottom: 16,
     },
@@ -499,99 +379,97 @@ const styles = StyleSheet.create({
         fontWeight: '400',
         color: '#6B7280',
     },
-    actions: {
+    dealButton: {
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'space-between',
+        justifyContent: 'center',
+        backgroundColor: '#1A1A1A',
+        padding: 12,
+        borderRadius: 12,
+        gap: 8,
+    },
+    dealButtonText: {
+        color: '#FFFFFF',
+        fontSize: 14,
+        fontWeight: '600',
+    },
+    generateButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#1A1A1A',
+        padding: 16,
+        borderRadius: 16,
+        gap: 8,
+        marginTop: 8,
+    },
+    generateButtonText: {
+        color: '#FFFFFF',
+        fontSize: 16,
+        fontWeight: '600',
+    },
+    formContent: {
+        padding: 24,
+        gap: 20,
+    },
+    formTitle: {
+        fontSize: 20,
+        fontWeight: '700',
+        color: '#1A1A1A',
+        marginBottom: 8,
+    },
+    inputGroup: {
+        gap: 8,
+    },
+    label: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#374151',
+    },
+    input: {
+        backgroundColor: '#F9FAFB',
+        borderWidth: 1,
+        borderColor: '#E5E7EB',
+        borderRadius: 12,
+        padding: 16,
+        fontSize: 16,
+        color: '#1A1A1A',
+    },
+    row: {
+        flexDirection: 'row',
         gap: 12,
     },
-    bookLink: {
+    directionsButton: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        paddingVertical: 8,
-        paddingHorizontal: 12,
-        backgroundColor: '#EFF6FF',
-        borderRadius: 8,
+        justifyContent: 'center',
+        padding: 16,
+        borderWidth: 1,
+        borderColor: '#E5E7EB',
+        borderRadius: 12,
+        gap: 8,
+        marginTop: 8,
     },
-    bookLinkText: {
-        color: '#2563EB',
+    directionsText: {
+        fontSize: 16,
         fontWeight: '600',
-        fontSize: 14,
+        color: '#1A1A1A',
     },
     footer: {
         padding: 24,
         borderTopWidth: 1,
         borderTopColor: '#F3F4F6',
         backgroundColor: '#FFFFFF',
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
     },
-    backButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        padding: 12,
-    },
-    backText: {
-        color: '#6B7280',
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    button: {
-        backgroundColor: '#FACC15',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 16,
-        paddingHorizontal: 24,
-        borderRadius: 16,
-        gap: 8,
-        shadowColor: '#FACC15',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 10,
-        elevation: 4,
-    },
-    buttonDisabled: {
-        backgroundColor: '#E5E7EB',
-        shadowOpacity: 0,
-    },
-    buttonText: {
-        color: '#1A1A1A',
-        fontSize: 16,
-        fontWeight: '700',
-    },
-    footerLoader: {
-        alignItems: 'center',
-        paddingVertical: 16,
-    },
-    generateMoreButton: {
-        backgroundColor: '#FACC15',
-        padding: 16,
+    continueButton: {
+        backgroundColor: '#1A1A1A',
+        padding: 18,
         borderRadius: 16,
         alignItems: 'center',
-        width: '100%',
     },
-    generateMoreText: {
+    continueButtonText: {
+        color: '#FFFFFF',
         fontSize: 16,
         fontWeight: '700',
-        color: '#1A1A1A',
-    },
-    directionsButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 8,
-        padding: 12,
-        backgroundColor: '#EFF6FF',
-        borderRadius: 12,
-        marginTop: 8,
-    },
-    directionsText: {
-        color: '#2563EB',
-        fontWeight: '600',
-        fontSize: 16,
     },
 });

@@ -7,9 +7,10 @@ import { getRestaurantsForCities } from '../data/restaurants';
 import HeartButton from '../components/HeartButton';
 
 export default function DiningScreen({ route, navigation }) {
-    const { cities, country, date, selectedHotels, tripTypes, workOptions, interests, diet } = route.params;
+    const params = route.params || {};
+    const { cities, country, date, selectedHotels, tripTypes, workOptions, interests, diet } = params.tripData || params;
 
-    const [activeCity, setActiveCity] = useState(cities[0]);
+    const [activeCity, setActiveCity] = useState((cities && cities.length > 0) ? cities[0] : null);
     const [restaurants, setRestaurants] = useState([]);
     const [displayedRestaurants, setDisplayedRestaurants] = useState([]);
     const [bookmarkedRestaurants, setBookmarkedRestaurants] = useState([]);
@@ -24,8 +25,9 @@ export default function DiningScreen({ route, navigation }) {
 
             // Filter based on diet
             const filtered = allRestaurants.filter(r => {
-                if (diet.includes('none')) return true;
-                return diet.every(d => r.diets.includes(d));
+                const safeDiet = Array.isArray(diet) ? diet : [];
+                if (safeDiet.length === 0 || safeDiet.includes('none')) return true;
+                return safeDiet.every(d => (r.diets || []).includes(d));
             });
 
             setRestaurants(filtered.length > 0 ? filtered : allRestaurants);
@@ -63,9 +65,10 @@ export default function DiningScreen({ route, navigation }) {
     };
 
     const handleNext = () => {
-        navigation.navigate('Itinerary', {
-            destination: country,
+        navigation.navigate('Activities', {
             cities,
+            country,
+            date,
             selectedHotels,
             selectedRestaurants: bookmarkedRestaurants,
             tripTypes,
@@ -74,13 +77,12 @@ export default function DiningScreen({ route, navigation }) {
             diet
         });
     };
-
     const renderItem = ({ item }) => {
         const isBookmarked = bookmarkedRestaurants.includes(item.id);
 
         return (
             <View style={styles.card}>
-                <Image source={{ uri: item.image }} style={styles.image} />
+                <Image source={{ uri: item.imageUrl }} style={styles.image} />
                 <View style={styles.cardContent}>
                     <View style={styles.headerRow}>
                         <Text style={styles.name}>{item.name}</Text>
@@ -96,7 +98,7 @@ export default function DiningScreen({ route, navigation }) {
                     </View>
 
                     <View style={styles.tags}>
-                        {item.diets.slice(0, 3).map(tag => (
+                        {(item.diets || []).slice(0, 3).map(tag => (
                             <View key={tag} style={styles.tag}>
                                 <Text style={styles.tagText}>{tag.replace('_', ' ')}</Text>
                             </View>
@@ -110,8 +112,8 @@ export default function DiningScreen({ route, navigation }) {
                         </TouchableOpacity>
 
                         <HeartButton
-                            initialState={isBookmarked}
-                            onPress={(newState) => toggleBookmark(item.id, newState)}
+                            isLiked={isBookmarked}
+                            onToggle={(newState) => toggleBookmark(item.id, newState)}
                         />
                     </View>
                 </View>
@@ -144,14 +146,14 @@ export default function DiningScreen({ route, navigation }) {
                 <View style={styles.header}>
                     <Text style={styles.headerTitle}>Dining Spots</Text>
                     <Text style={styles.headerSubtitle}>
-                        {diet.includes('none') ? 'All cuisines' : diet.map(d => d.replace('_', ' ')).join(', ')} options
+                        {(diet || []).includes('none') ? 'All cuisines' : (diet || []).map(d => d.replace('_', ' ')).join(', ')} options
                     </Text>
                 </View>
 
                 {/* City Tabs */}
                 <View style={styles.tabsContainer}>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsContent}>
-                        {cities.map(city => (
+                        {(cities || []).map(city => (
                             <TouchableOpacity
                                 key={city}
                                 style={[styles.tab, activeCity === city && styles.tabActive]}
@@ -189,7 +191,7 @@ export default function DiningScreen({ route, navigation }) {
 
                 {/* Footer Nav */}
                 <View style={styles.footer}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+                    <TouchableOpacity onPress={() => navigation.canGoBack() && navigation.goBack()} style={styles.backButton}>
                         <ArrowLeft size={20} color="#6B7280" />
                         <Text style={styles.backText}>Back</Text>
                     </TouchableOpacity>

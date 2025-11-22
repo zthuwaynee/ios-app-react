@@ -1,52 +1,95 @@
-import { RESTAURANT_IMAGES } from './imageAssets';
-
-const RESTAURANT_NAMES = [
-    "The Green Leaf", "Spice Route", "Ocean Catch", "Burger Joint", "Pasta House",
-    "Sushi Zen", "Taco Fiesta", "Curry Bowl", "Steakhouse 55", "Vegan Vibes",
-    "Falafel King", "Pizza Plaza", "Noodle Bar", "Bistro 101", "The Local"
+export const RESTAURANTS = [
+    {
+        id: 'r1',
+        name: 'Sukiyabashi Jiro',
+        city: 'Tokyo',
+        country: 'Japan',
+        rating: 4.9,
+        price: '$$$$',
+        cuisine: 'Sushi',
+        imageUrl: 'https://cdn.vox-cdn.com/thumbor/333333333333333333333333333=/0x0:2000x1333/1200x800/filters:focal(840x506:1160x826)/cdn.vox-cdn.com/uploads/chorus_image/image/66666666/Sukiyabashi_Jiro.0.jpg',
+        googleSearchQuery: 'Sukiyabashi Jiro Tokyo menu'
+    },
+    {
+        id: 'r2',
+        name: 'Narisawa',
+        city: 'Tokyo',
+        country: 'Japan',
+        rating: 4.8,
+        price: '$$$$',
+        cuisine: 'Innovative Japanese',
+        imageUrl: 'https://www.theworlds50best.com/filestore/jpg/Narisawa-Interior.jpg',
+        googleSearchQuery: 'Narisawa Tokyo menu'
+    },
+    {
+        id: 'r3',
+        name: 'Kitcho Arashiyama',
+        city: 'Kyoto',
+        country: 'Japan',
+        rating: 4.9,
+        price: '$$$$',
+        cuisine: 'Kaiseki',
+        imageUrl: 'https://kyotokitcho.com/wp/wp-content/themes/kitcho/assets/images/arashiyama/slide01.jpg',
+        googleSearchQuery: 'Kitcho Arashiyama Kyoto menu'
+    },
+    {
+        id: 'r4',
+        name: 'Ippudo Nishikikoji',
+        city: 'Kyoto',
+        country: 'Japan',
+        rating: 4.5,
+        price: '$$',
+        cuisine: 'Ramen',
+        imageUrl: 'https://res.cloudinary.com/tf-lab/image/upload/w_600,h_337,c_fill,g_auto:subject,q_auto,f_auto/restaurant/66666666-6666-6666-6666-666666666666/06666666-6666-6666-6666-666666666666.jpg',
+        googleSearchQuery: 'Ippudo Nishikikoji Kyoto menu'
+    },
+    {
+        id: 'r5',
+        name: 'Le Bernardin',
+        city: 'New York',
+        country: 'United States',
+        rating: 4.9,
+        price: '$$$$',
+        cuisine: 'Seafood',
+        imageUrl: 'https://www.le-bernardin.com/assets/u/Home-Slide-1.jpg',
+        googleSearchQuery: 'Le Bernardin New York menu'
+    },
+    {
+        id: 'r6',
+        name: 'Katz\'s Delicatessen',
+        city: 'New York',
+        country: 'United States',
+        rating: 4.6,
+        price: '$$',
+        cuisine: 'Deli',
+        imageUrl: 'https://katzsdelicatessen.com/media/wysiwyg/katzs-deli-interior.jpg',
+        googleSearchQuery: 'Katz\'s Delicatessen New York menu'
+    },
+    {
+        id: 'r7',
+        name: 'Le Jules Verne',
+        city: 'Paris',
+        country: 'France',
+        rating: 4.7,
+        price: '$$$$',
+        cuisine: 'French',
+        imageUrl: 'https://www.restaurants-toureiffel.com/wp-content/uploads/2019/07/Jules-Verne-Paris-Restaurant-Tour-Eiffel-1.jpg',
+        googleSearchQuery: 'Le Jules Verne Paris menu'
+    },
+    {
+        id: 'r8',
+        name: 'L\'Ambroisie',
+        city: 'Paris',
+        country: 'France',
+        rating: 4.9,
+        price: '$$$$',
+        cuisine: 'French Haute',
+        imageUrl: 'https://media-cdn.tripadvisor.com/media/photo-s/11/11/11/11/l-ambroisie-paris.jpg',
+        googleSearchQuery: 'L\'Ambroisie Paris menu'
+    }
 ];
 
-const CUISINES = ["Italian", "Mexican", "Japanese", "Indian", "American", "Mediterranean", "Thai", "French"];
-
-const DIET_TAGS = {
-    "The Green Leaf": ["vegan", "vegetarian", "gluten_free", "dairy_free"],
-    "Spice Route": ["halal", "vegetarian", "gluten_free"],
-    "Ocean Catch": ["pescatarian", "gluten_free", "dairy_free"],
-    "Burger Joint": ["halal", "keto"], // Assuming halal meat option
-    "Pasta House": ["vegetarian"],
-    "Sushi Zen": ["pescatarian", "dairy_free", "gluten_free"],
-    "Taco Fiesta": ["gluten_free", "dairy_free"],
-    "Curry Bowl": ["halal", "vegetarian", "vegan"],
-    "Steakhouse 55": ["keto", "paleo", "gluten_free"],
-    "Vegan Vibes": ["vegan", "vegetarian", "dairy_free", "egg_free"],
-    "Falafel King": ["halal", "vegetarian", "vegan"],
-    "Pizza Plaza": ["vegetarian"],
-    "Noodle Bar": ["vegetarian", "dairy_free"],
-    "Bistro 101": ["vegetarian", "gluten_free"],
-    "The Local": ["vegetarian", "nut_free"]
-};
-
-const generateRestaurants = (city) => {
-    return Array.from({ length: 15 }, (_, i) => {
-        const name = RESTAURANT_NAMES[i % RESTAURANT_NAMES.length];
-        return {
-            id: `rest-${city}-${i}`,
-            name: `${name} ${city}`,
-            city: city,
-            cuisine: CUISINES[i % CUISINES.length],
-            rating: (Math.random() * 1.5 + 3.5).toFixed(1),
-            price: "$".repeat(Math.floor(Math.random() * 3) + 1),
-            image: RESTAURANT_IMAGES[i % RESTAURANT_IMAGES.length],
-            diets: DIET_TAGS[name] || [],
-            link: "https://www.opentable.com"
-        };
-    });
-};
-
 export const getRestaurantsForCities = (cities) => {
-    let all = [];
-    cities.forEach(city => {
-        all = [...all, ...generateRestaurants(city)];
-    });
-    return all;
+    if (!cities || !Array.isArray(cities) || cities.length === 0) return RESTAURANTS;
+    return RESTAURANTS.filter(r => cities.includes(r.city));
 };

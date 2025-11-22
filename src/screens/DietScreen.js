@@ -17,29 +17,25 @@ const DIET_OPTIONS = [
     { id: 'pescatarian', label: 'Pescatarian', icon: FishOff }, // Fish icon
     { id: 'nut_free', label: 'Nut Free', icon: NutOff },
 ];
-
 export default function DietScreen({ route, navigation }) {
     const { destination, cities, selectedHotels, tripTypes, workOptions, interests } = route.params;
     const [selectedDiets, setSelectedDiets] = useState(['none']);
 
     const toggleDiet = (id) => {
+        let newSelection = Array.isArray(selectedDiets) ? [...selectedDiets] : [];
         if (id === 'none') {
-            setSelectedDiets(['none']);
-            return;
-        }
-
-        let newSelection = selectedDiets.filter(d => d !== 'none'); // Remove 'none' if selecting others
-
-        if (newSelection.includes(id)) {
-            newSelection = newSelection.filter(d => d !== id);
-        } else {
-            newSelection = [...newSelection, id];
-        }
-
-        if (newSelection.length === 0) {
             newSelection = ['none'];
+        } else {
+            if (newSelection.includes('none')) {
+                newSelection = [];
+            }
+            if (newSelection.includes(id)) {
+                newSelection = newSelection.filter(d => d !== id);
+            } else {
+                newSelection.push(id);
+            }
         }
-
+        if (newSelection.length === 0) newSelection = ['none'];
         setSelectedDiets(newSelection);
     };
 
@@ -85,8 +81,8 @@ export default function DietScreen({ route, navigation }) {
                                 </TouchableOpacity>
                             );
                         })}
-                    </View>
-                </ScrollView>
+                    </View >
+                </ScrollView >
 
                 <View style={styles.footer}>
                     <TouchableOpacity style={styles.button} onPress={handleNext}>
@@ -94,8 +90,8 @@ export default function DietScreen({ route, navigation }) {
                         <ArrowRight color="#1A1A1A" size={20} />
                     </TouchableOpacity>
                 </View>
-            </SafeAreaView>
-        </View>
+            </SafeAreaView >
+        </View >
     );
 }
 

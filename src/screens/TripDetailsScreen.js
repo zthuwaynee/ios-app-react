@@ -1,80 +1,113 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Linking } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowRight, Calendar, MapPin, Globe, Plus, X, Info, Plane, Home, ArrowLeft } from 'lucide-react-native';
 import { StatusBar } from 'expo-status-bar';
+import { ArrowLeft, Calendar, MapPin, Plane, Plus, X } from 'lucide-react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import SearchablePicker from '../components/SearchablePicker';
-import { COUNTRIES_LIST, searchCountries, searchCities, searchAirports, getCities, getAirports } from '../data/worldData';
-import { VISA_RULES } from '../data/visaRules';
+import { searchCountries, searchCities, searchAllAirports, searchAirports, getCountryData, searchStates } from '../data/worldData';
+// Force reload
 
 export default function TripDetailsScreen({ navigation }) {
-    const [origin, setOrigin] = useState('');
-    const [destinationCountry, setDestinationCountry] = useState('');
-    const [destinationAirport, setDestinationAirport] = useState('');
-    const [selectedCity, setSelectedCity] = useState('');
-    const [cities, setCities] = useState([]);
-    const [passport, setPassport] = useState('');
+    const [country, setCountry] = useState('');
+    const [city, setCity] = useState('');
+    const [selectedCities, setSelectedCities] = useState([]);
 
-    // Date State
     const [startDate, setStartDate] = useState(new Date());
-    const [endDate, setEndDate] = useState(new Date(new Date().setDate(new Date().getDate() + 7)));
+    const [endDate, setEndDate] = useState(new Date());
+    const [showStartPicker, setShowStartPicker] = useState(false);
+    const [showEndPicker, setShowEndPicker] = useState(false);
 
-    const [showStartDatePicker, setShowStartDatePicker] = useState(false);
-    const [showEndDatePicker, setShowEndDatePicker] = useState(false);
+    const [originAirport, setOriginAirport] = useState('');
+    const [destinationAirport, setDestinationAirport] = useState('');
 
-    // Picker Visibilities
-    const [showOriginPicker, setShowOriginPicker] = useState(false);
+    // Dynamic Fields State
+    const [state, setState] = useState('');
+    const [showStateField, setShowStateField] = useState(false);
+    const [stateLabel, setStateLabel] = useState('State');
+
+    // Picker Visibility
     const [showCountryPicker, setShowCountryPicker] = useState(false);
-    const [showDestAirportPicker, setShowDestAirportPicker] = useState(false);
     const [showCityPicker, setShowCityPicker] = useState(false);
-    const [showPassportPicker, setShowPassportPicker] = useState(false);
+    const [showOriginPicker, setShowOriginPicker] = useState(false);
+    const [showDestPicker, setShowDestPicker] = useState(false);
+    const [showStatePicker, setShowStatePicker] = useState(false);
+
+    useEffect(() => {
+        if (country) {
+            const data = getCountryData(country);
+            setShowStateField(data.hasStates);
+            setStateLabel(data.stateLabel || 'State');
+            setState('');
+            setCity('');
+            setSelectedCities([]); // Reset cities when country changes
+            setDestinationAirport('');
+        }
+    }, [country]);
 
     const handleAddCity = () => {
-        if (selectedCity && !cities.includes(selectedCity)) {
-            setCities([...cities, selectedCity]);
-            setSelectedCity('');
+        if (city && !selectedCities.includes(city)) {
+            setSelectedCities([...selectedCities, city]);
+            setCity('');
         }
     };
 
     const handleRemoveCity = (cityToRemove) => {
-        setCities(cities.filter(c => c !== cityToRemove));
+        setSelectedCities(selectedCities.filter(c => c !== cityToRemove));
     };
 
-    const handleStartDateChange = (event, selectedDate) => {
-        const currentDate = selectedDate || startDate;
-        setShowStartDatePicker(Platform.OS === 'ios');
-        setStartDate(currentDate);
-        // Ensure end date is not before start date
-        if (currentDate > endDate) {
-            setEndDate(new Date(currentDate.getTime() + 86400000)); // Next day
+    const onStartDateChange = (event, selectedDate) => {
+        setShowStartPicker(false);
+        if (selectedDate) {
+            setStartDate(selectedDate);
+            if (selectedDate > endDate) {
+                setEndDate(selectedDate);
+            }
         }
     };
 
-    const handleEndDateChange = (event, selectedDate) => {
-        const currentDate = selectedDate || endDate;
-        setShowEndDatePicker(Platform.OS === 'ios');
-        setEndDate(currentDate);
-    };
-
-    const getVisaStatus = () => {
-        if (!passport || !destinationCountry) return null;
-        // Simple mock logic
-        if (passport === destinationCountry) return { status: 'Visa Free', color: 'green', message: 'Home country' };
-        if (['United States', 'Canada', 'UK', 'Germany', 'France'].includes(passport) && ['Spain', 'Italy', 'France', 'Germany'].includes(destinationCountry)) {
-            return { status: 'Visa Free', color: 'green', message: 'No visa required for short stays.' };
+    const onEndDateChange = (event, selectedDate) => {
+        setShowEndPicker(false);
+        if (selectedDate) {
+            if (selectedDate < startDate) {
+                Alert.alert('Invalid Date', 'End date cannot be earlier than start date.');
+            } else {
+                setEndDate(selectedDate);
+            }
         }
-        return { status: 'Visa Required', color: 'red', message: 'You likely need a visa.', link: 'https://www.ivisa.com' };
     };
 
-    const visaStatus = getVisaStatus();
+    const handleContinue = () => {
+        if (!country) {
+            Alert.alert('Missing Details', 'Please select a destination country.');
+            return;
+        }
+        if (selectedCities.length === 0 && !city) {
+            Alert.alert('Missing Details', 'Please select at least one city.');
+            return;
+        }
+        if (!originAirport) {
+            Alert.alert('Missing Details', 'Please select a departure airport.');
+            return;
+        }
+        if (!destinationAirport) {
+            Alert.alert('Missing Details', 'Please select an arrival airport.');
+            return;
+        }
 
-    const handleNext = () => {
-        navigation.navigate('HotelSelection', {
-            cities,
-            country: destinationCountry,
-            startDate: startDate.toISOString(),
-            endDate: endDate.toISOString()
+        // If user typed a city but didn't add it, add it now
+        const finalCities = city ? [...selectedCities, city] : selectedCities;
+
+        navigation.navigate('VisaCheck', {
+            tripData: {
+                country,
+                state,
+                cities: finalCities,
+                startDate: startDate.toISOString(),
+                endDate: endDate.toISOString(),
+                originAirport,
+                destinationAirport
+            }
         });
     };
 
@@ -82,230 +115,211 @@ export default function TripDetailsScreen({ navigation }) {
         <View style={styles.container}>
             <StatusBar style="dark" />
             <SafeAreaView style={styles.safeArea}>
-
-                {/* Header Nav */}
-                <View style={styles.headerNav}>
-                    <TouchableOpacity onPress={() => navigation.navigate('Welcome')} style={styles.iconButton}>
-                        <Home size={24} color="#1A1A1A" />
+                <View style={styles.header}>
+                    <TouchableOpacity onPress={() => navigation.canGoBack() && navigation.goBack()} style={styles.backButton}>
+                        <ArrowLeft size={24} color="#1A1A1A" />
                     </TouchableOpacity>
+                    <Text style={styles.headerTitle}>Trip Details</Text>
+                    <View style={{ width: 24 }} />
                 </View>
 
-                <ScrollView contentContainerStyle={styles.scrollContent}>
-                    <Text style={styles.headerTitle}>Trip Details</Text>
-                    <Text style={styles.headerSubtitle}>Where are you heading?</Text>
+                <KeyboardAvoidingView
+                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    style={{ flex: 1 }}
+                >
+                    <ScrollView contentContainerStyle={styles.content}>
 
-                    <View style={styles.form}>
-                        {/* Origin */}
-                        <View style={styles.inputGroup}>
-                            <Text style={styles.label}>Flying From</Text>
-                            <TouchableOpacity style={styles.inputContainer} onPress={() => setShowOriginPicker(true)}>
-                                <Plane color="#9CA3AF" size={20} />
-                                <Text style={[styles.inputText, !origin && styles.placeholderText]}>
-                                    {origin || "Select Airport"}
+                        {/* Destination Section */}
+                        <View style={styles.section}>
+                            <Text style={styles.sectionTitle}>Where are you going?</Text>
+
+                            <TouchableOpacity
+                                style={styles.inputButton}
+                                onPress={() => setShowCountryPicker(true)}
+                            >
+                                <MapPin size={20} color="#6B7280" />
+                                <Text style={[styles.inputText, !country && styles.placeholderText]}>
+                                    {country || "Select Country"}
                                 </Text>
                             </TouchableOpacity>
-                            <SearchablePicker
-                                visible={showOriginPicker}
-                                onClose={() => setShowOriginPicker(false)}
-                                onSelect={setOrigin}
-                                data={getAirports('United States')} // Default to US for origin for now
-                                searchFunction={(q) => searchAirports('United States', q)}
-                                placeholder="Search Airport"
-                            />
-                        </View>
 
-                        {/* Destination Country */}
-                        <View style={styles.inputGroup}>
-                            <Text style={styles.label}>Destination Country</Text>
-                            <TouchableOpacity style={styles.inputContainer} onPress={() => setShowCountryPicker(true)}>
-                                <MapPin color="#9CA3AF" size={20} />
-                                <Text style={[styles.inputText, !destinationCountry && styles.placeholderText]}>
-                                    {destinationCountry || "Select Country"}
-                                </Text>
-                            </TouchableOpacity>
-                            <SearchablePicker
-                                visible={showCountryPicker}
-                                onClose={() => setShowCountryPicker(false)}
-                                onSelect={(country) => {
-                                    setDestinationCountry(country);
-                                    setCities([]);
-                                    setDestinationAirport(''); // Reset airport on country change
-                                }}
-                                data={COUNTRIES_LIST}
-                                searchFunction={searchCountries}
-                                placeholder="Search Country"
-                            />
-                        </View>
-
-                        {/* Destination Airport (Conditional) */}
-                        {destinationCountry ? (
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.label}>Destination Airport</Text>
-                                <TouchableOpacity style={styles.inputContainer} onPress={() => setShowDestAirportPicker(true)}>
-                                    <Plane color="#9CA3AF" size={20} />
-                                    <Text style={[styles.inputText, !destinationAirport && styles.placeholderText]}>
-                                        {destinationAirport || "Select Airport"}
+                            {showStateField && (
+                                <TouchableOpacity
+                                    style={styles.inputButton}
+                                    onPress={() => setShowStatePicker(true)}
+                                >
+                                    <MapPin size={20} color="#6B7280" />
+                                    <Text style={[styles.inputText, !state && styles.placeholderText]}>
+                                        {state || `Select ${stateLabel}`}
                                     </Text>
                                 </TouchableOpacity>
-                                <SearchablePicker
-                                    visible={showDestAirportPicker}
-                                    onClose={() => setShowDestAirportPicker(false)}
-                                    onSelect={setDestinationAirport}
-                                    data={getAirports(destinationCountry)}
-                                    searchFunction={(q) => searchAirports(destinationCountry, q)}
-                                    placeholder={`Search Airport in ${destinationCountry}`}
-                                />
+                            )}
+
+                            <View style={styles.cityContainer}>
+                                <TouchableOpacity
+                                    style={[styles.inputButton, { flex: 1 }]}
+                                    onPress={() => {
+                                        if (!country) {
+                                            Alert.alert('Select Country', 'Please select a country first.');
+                                        } else {
+                                            setShowCityPicker(true);
+                                        }
+                                    }}
+                                >
+                                    <MapPin size={20} color="#6B7280" />
+                                    <Text style={[styles.inputText, !city && styles.placeholderText]}>
+                                        {city || "Select City"}
+                                    </Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity style={styles.addButton} onPress={handleAddCity}>
+                                    <Plus size={24} color="#FFFFFF" />
+                                </TouchableOpacity>
                             </View>
-                        ) : null}
 
-                        {/* Cities Multi-Select */}
-                        {destinationCountry ? (
-                            <View style={styles.inputGroup}>
-                                <Text style={styles.label}>Cities to Visit</Text>
-                                <View style={styles.row}>
-                                    <TouchableOpacity
-                                        style={[styles.inputContainer, { flex: 1 }]}
-                                        onPress={() => setShowCityPicker(true)}
-                                    >
-                                        <Text style={[styles.inputText, !selectedCity && styles.placeholderText]}>
-                                            {selectedCity || "Select City"}
-                                        </Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity style={styles.addButton} onPress={handleAddCity}>
-                                        <Plus color="#1A1A1A" size={24} />
-                                    </TouchableOpacity>
-                                </View>
-
-                                <SearchablePicker
-                                    visible={showCityPicker}
-                                    onClose={() => setShowCityPicker(false)}
-                                    onSelect={setSelectedCity}
-                                    data={getCities(destinationCountry)}
-                                    searchFunction={(q) => searchCities(destinationCountry, q)}
-                                    placeholder={`Search City in ${destinationCountry}`}
-                                />
-
-                                {/* Selected Cities List */}
-                                <View style={styles.chipsContainer}>
-                                    {cities.map((city) => (
-                                        <View key={city} style={styles.chip}>
-                                            <Text style={styles.chipText}>{city}</Text>
-                                            <TouchableOpacity onPress={() => handleRemoveCity(city)}>
+                            {selectedCities.length > 0 && (
+                                <View style={styles.chipContainer}>
+                                    {selectedCities.map((c, index) => (
+                                        <View key={index} style={styles.chip}>
+                                            <Text style={styles.chipText}>{c}</Text>
+                                            <TouchableOpacity onPress={() => handleRemoveCity(c)}>
                                                 <X size={14} color="#4B5563" />
                                             </TouchableOpacity>
                                         </View>
                                     ))}
                                 </View>
-                            </View>
-                        ) : null}
+                            )}
+                        </View>
 
-                        {/* Date Pickers */}
-                        <View style={styles.row}>
-                            <View style={[styles.inputGroup, { flex: 1 }]}>
-                                <Text style={styles.label}>Start Date</Text>
+                        {/* Dates Section */}
+                        <View style={styles.section}>
+                            <Text style={styles.sectionTitle}>When are you going?</Text>
+                            <View style={styles.row}>
                                 <TouchableOpacity
-                                    style={styles.inputContainer}
-                                    onPress={() => setShowStartDatePicker(true)}
+                                    style={[styles.inputButton, styles.halfInput]}
+                                    onPress={() => setShowStartPicker(true)}
                                 >
-                                    <Calendar color="#9CA3AF" size={20} />
+                                    <Calendar size={20} color="#6B7280" />
                                     <Text style={styles.inputText}>
                                         {startDate.toLocaleDateString()}
                                     </Text>
                                 </TouchableOpacity>
-                                {showStartDatePicker && (
-                                    <DateTimePicker
-                                        value={startDate}
-                                        mode="date"
-                                        display="default"
-                                        onChange={handleStartDateChange}
-                                        minimumDate={new Date()}
-                                    />
-                                )}
-                            </View>
 
-                            <View style={[styles.inputGroup, { flex: 1 }]}>
-                                <Text style={styles.label}>End Date</Text>
                                 <TouchableOpacity
-                                    style={styles.inputContainer}
-                                    onPress={() => setShowEndDatePicker(true)}
+                                    style={[styles.inputButton, styles.halfInput]}
+                                    onPress={() => setShowEndPicker(true)}
                                 >
-                                    <Calendar color="#9CA3AF" size={20} />
+                                    <Calendar size={20} color="#6B7280" />
                                     <Text style={styles.inputText}>
                                         {endDate.toLocaleDateString()}
                                     </Text>
                                 </TouchableOpacity>
-                                {showEndDatePicker && (
-                                    <DateTimePicker
-                                        value={endDate}
-                                        mode="date"
-                                        display="default"
-                                        onChange={handleEndDateChange}
-                                        minimumDate={startDate}
-                                    />
-                                )}
-                            </View>
-                        </View>
-
-                        {/* Passport (Optional) */}
-                        <View style={styles.inputGroup}>
-                            <View style={styles.labelRow}>
-                                <Text style={styles.label}>Passport Authority</Text>
-                                <Text style={styles.optionalLabel}>(Optional)</Text>
                             </View>
 
-                            <TouchableOpacity style={styles.inputContainer} onPress={() => setShowPassportPicker(true)}>
-                                <Globe color="#9CA3AF" size={20} />
-                                <Text style={[styles.inputText, !passport && styles.placeholderText]}>
-                                    {passport || "Select Country of Issue"}
-                                </Text>
-                            </TouchableOpacity>
-                            <SearchablePicker
-                                visible={showPassportPicker}
-                                onClose={() => setShowPassportPicker(false)}
-                                onSelect={setPassport}
-                                data={COUNTRIES_LIST}
-                                searchFunction={searchCountries}
-                                placeholder="Passport Authority"
-                            />
+                            {showStartPicker && (
+                                <DateTimePicker
+                                    value={startDate}
+                                    mode="date"
+                                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                                    onChange={onStartDateChange}
+                                    minimumDate={new Date()}
+                                />
+                            )}
 
-                            {/* Inline Visa Check */}
-                            {passport && destinationCountry && visaStatus && (
-                                <View style={[styles.visaBox, { borderColor: visaStatus.color }]}>
-                                    <View style={styles.visaHeader}>
-                                        <Info size={16} color={visaStatus.color} />
-                                        <Text style={[styles.visaTitle, { color: visaStatus.color }]}>
-                                            {visaStatus.status}
-                                        </Text>
-                                    </View>
-                                    <Text style={styles.visaMessage}>{visaStatus.message}</Text>
-                                    {visaStatus.link && (
-                                        <TouchableOpacity onPress={() => Linking.openURL(visaStatus.link)}>
-                                            <Text style={styles.visaLink}>Apply / Check Details</Text>
-                                        </TouchableOpacity>
-                                    )}
-                                </View>
+                            {showEndPicker && (
+                                <DateTimePicker
+                                    value={endDate}
+                                    mode="date"
+                                    display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                                    onChange={onEndDateChange}
+                                    minimumDate={startDate}
+                                />
                             )}
                         </View>
 
-                    </View>
-                </ScrollView>
+                        {/* Flights Section */}
+                        <View style={styles.section}>
+                            <Text style={styles.sectionTitle}>Flight Details</Text>
 
-                {/* Footer Nav */}
+                            <TouchableOpacity
+                                style={styles.inputButton}
+                                onPress={() => setShowOriginPicker(true)}
+                            >
+                                <Plane size={20} color="#6B7280" />
+                                <Text style={[styles.inputText, !originAirport && styles.placeholderText]} numberOfLines={1}>
+                                    {originAirport || "Flying From (Any Airport)"}
+                                </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                style={[styles.inputButton, !country && styles.disabledInput]}
+                                onPress={() => {
+                                    if (country) setShowDestPicker(true);
+                                    else Alert.alert('Select Country', 'Please select a destination country first.');
+                                }}
+                                disabled={!country}
+                            >
+                                <Plane size={20} color="#6B7280" />
+                                <Text style={[styles.inputText, !destinationAirport && styles.placeholderText]} numberOfLines={1}>
+                                    {destinationAirport || (country ? `Flying To (${country} Airport)` : "Select Country First")}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+
+                    </ScrollView>
+                </KeyboardAvoidingView>
+
                 <View style={styles.footer}>
-                    <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-                        <ArrowLeft size={20} color="#6B7280" />
-                        <Text style={styles.backText}>Back</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        style={[styles.button, (!destinationCountry || cities.length === 0) && styles.buttonDisabled]}
-                        onPress={handleNext}
-                        disabled={!destinationCountry || cities.length === 0}
-                    >
-                        <Text style={styles.buttonText}>Where to Stay</Text>
-                        <ArrowRight color="#1A1A1A" size={20} />
+                    <TouchableOpacity style={styles.continueButton} onPress={handleContinue}>
+                        <Text style={styles.continueButtonText}>Continue</Text>
                     </TouchableOpacity>
                 </View>
+
+                {/* Pickers */}
+                <SearchablePicker
+                    visible={showCountryPicker}
+                    onClose={() => setShowCountryPicker(false)}
+                    onSelect={setCountry}
+                    data={[]}
+                    searchFunction={searchCountries}
+                    placeholder="Search Country"
+                />
+
+                <SearchablePicker
+                    visible={showStatePicker}
+                    onClose={() => setShowStatePicker(false)}
+                    onSelect={setState}
+                    data={[]}
+                    searchFunction={(q) => searchStates(country, q)}
+                    placeholder={`Search ${stateLabel}`}
+                />
+
+                <SearchablePicker
+                    visible={showCityPicker}
+                    onClose={() => setShowCityPicker(false)}
+                    onSelect={setCity}
+                    data={[]}
+                    searchFunction={(q) => searchCities(country, state, q)}
+                    placeholder="Search City"
+                />
+
+                <SearchablePicker
+                    visible={showOriginPicker}
+                    onClose={() => setShowOriginPicker(false)}
+                    onSelect={setOriginAirport}
+                    data={[]}
+                    searchFunction={searchAllAirports}
+                    placeholder="Search Origin Airport"
+                />
+
+                <SearchablePicker
+                    visible={showDestPicker}
+                    onClose={() => setShowDestPicker(false)}
+                    onSelect={setDestinationAirport}
+                    data={[]}
+                    searchFunction={(q) => searchAirports(country, q)}
+                    placeholder={`Search ${country} Airport`}
+                />
+
             </SafeAreaView>
         </View>
     );
@@ -319,171 +333,107 @@ const styles = StyleSheet.create({
     safeArea: {
         flex: 1,
     },
-    headerNav: {
-        paddingHorizontal: 24,
-        paddingTop: 16,
-    },
-    iconButton: {
-        padding: 8,
-        backgroundColor: '#F3F4F6',
-        borderRadius: 12,
-        alignSelf: 'flex-start',
-    },
-    scrollContent: {
-        padding: 24,
-        paddingBottom: 100,
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 20,
+        paddingVertical: 16,
+        borderBottomWidth: 1,
+        borderBottomColor: '#F3F4F6',
     },
     headerTitle: {
-        fontSize: 32,
-        fontWeight: '800',
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#1A1A1A',
+    },
+    backButton: {
+        padding: 4,
+    },
+    content: {
+        padding: 24,
+        gap: 32,
+    },
+    section: {
+        gap: 16,
+    },
+    sectionTitle: {
+        fontSize: 18,
+        fontWeight: '600',
         color: '#1A1A1A',
         marginBottom: 8,
     },
-    headerSubtitle: {
-        fontSize: 18,
-        color: '#4B5563',
-        marginBottom: 32,
-    },
-    form: {
-        gap: 24,
-    },
-    inputGroup: {
-        gap: 8,
-    },
-    labelRow: {
+    inputButton: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 8,
-    },
-    label: {
-        fontSize: 14,
-        fontWeight: '700',
-        color: '#1A1A1A',
-        textTransform: 'uppercase',
-        letterSpacing: 0.5,
-    },
-    optionalLabel: {
-        fontSize: 12,
-        color: '#9CA3AF',
-        fontStyle: 'italic',
-    },
-    inputContainer: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#F3F4F6', // Gray 100
+        backgroundColor: '#F9FAFB',
+        borderWidth: 1,
+        borderColor: '#E5E7EB',
         borderRadius: 12,
-        paddingHorizontal: 16,
-        paddingVertical: 14,
+        padding: 16,
         gap: 12,
     },
+    disabledInput: {
+        opacity: 0.5,
+        backgroundColor: '#F3F4F6',
+    },
     inputText: {
-        color: '#1A1A1A',
         fontSize: 16,
-        fontWeight: '500',
+        color: '#1A1A1A',
+        flex: 1,
     },
     placeholderText: {
         color: '#9CA3AF',
+    },
+    cityContainer: {
+        flexDirection: 'row',
+        gap: 12,
+    },
+    addButton: {
+        backgroundColor: '#1A1A1A',
+        width: 56,
+        justifyContent: 'center',
+        alignItems: 'center',
+        borderRadius: 12,
+    },
+    chipContainer: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 8,
+    },
+    chip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#E5E7EB',
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+        borderRadius: 100,
+        gap: 6,
+    },
+    chipText: {
+        fontSize: 14,
+        color: '#1A1A1A',
     },
     row: {
         flexDirection: 'row',
         gap: 12,
     },
-    addButton: {
-        backgroundColor: '#FACC15',
-        width: 50,
-        borderRadius: 12,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    chipsContainer: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 8,
-        marginTop: 8,
-    },
-    chip: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#FEF08A', // Yellow 200
-        paddingVertical: 6,
-        paddingHorizontal: 12,
-        borderRadius: 100,
-        gap: 6,
-    },
-    chipText: {
-        color: '#1A1A1A',
-        fontSize: 14,
-        fontWeight: '600',
-    },
-    visaBox: {
-        marginTop: 12,
-        padding: 12,
-        backgroundColor: '#FFFFFF',
-        borderWidth: 1,
-        borderRadius: 12,
-        gap: 4,
-    },
-    visaHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-    },
-    visaTitle: {
-        fontWeight: '700',
-        fontSize: 14,
-    },
-    visaMessage: {
-        color: '#4B5563',
-        fontSize: 13,
-    },
-    visaLink: {
-        color: '#2563EB',
-        fontWeight: '600',
-        fontSize: 13,
-        marginTop: 4,
-        textDecorationLine: 'underline',
+    halfInput: {
+        flex: 1,
     },
     footer: {
         padding: 24,
         borderTopWidth: 1,
         borderTopColor: '#F3F4F6',
-        backgroundColor: '#FFFFFF',
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
     },
-    backButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        padding: 12,
-    },
-    backText: {
-        color: '#6B7280',
-        fontSize: 16,
-        fontWeight: '600',
-    },
-    button: {
-        backgroundColor: '#FACC15',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 16,
-        paddingHorizontal: 24,
+    continueButton: {
+        backgroundColor: '#1A1A1A',
+        padding: 18,
         borderRadius: 16,
-        gap: 8,
-        shadowColor: '#FACC15',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 10,
-        elevation: 4,
+        alignItems: 'center',
     },
-    buttonDisabled: {
-        backgroundColor: '#E5E7EB',
-        shadowOpacity: 0,
-    },
-    buttonText: {
-        color: '#1A1A1A',
+    continueButtonText: {
+        color: '#FFFFFF',
         fontSize: 16,
         fontWeight: '700',
     },

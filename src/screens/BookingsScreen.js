@@ -17,13 +17,13 @@ export default function BookingsScreen({ route, navigation }) {
     const allHotels = getHotelsForCities(cities);
     const savedHotels = hotels.length > 0 && hotels[0].id === 'manual'
         ? hotels
-        : allHotels.filter(h => hotels.includes(h.id));
+        : allHotels.filter(h => (hotels || []).includes(h.id));
 
     const allRestaurants = getRestaurantsForCities(cities);
-    const savedRestaurants = allRestaurants.filter(r => restaurants.includes(r.id));
+    const savedRestaurants = allRestaurants.filter(r => (restaurants || []).includes(r.id));
 
     const allActivities = getActivitiesForCities(cities);
-    const savedActivities = allActivities.filter(a => activities.includes(a.id));
+    const savedActivities = allActivities.filter(a => (activities || []).includes(a.id));
 
     const [expandedSection, setExpandedSection] = useState('stays'); // stays, dining, activities
 

@@ -1,97 +1,184 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Linking, Animated } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Linking, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CheckCircle, XCircle, ArrowRight, ExternalLink } from 'lucide-react-native';
 import { StatusBar } from 'expo-status-bar';
-import { VISA_RULES } from '../data/visaRules';
+import { ArrowLeft, CheckCircle, XCircle, Globe, ArrowRight } from 'lucide-react-native';
+import SearchablePicker from '../components/SearchablePicker';
+import { searchCountries } from '../data/worldData';
 
 export default function VisaCheckScreen({ route, navigation }) {
-    const { origin, destination, passport, date } = route.params;
+    const { tripData } = route.params;
+    const [passportCountry, setPassportCountry] = useState('');
+    const [showPicker, setShowPicker] = useState(false);
+    const [loading, setLoading] = useState(false);
     const [result, setResult] = useState(null);
     const [fadeAnim] = useState(new Animated.Value(0));
 
     useEffect(() => {
-        // Simulate API delay for effect
-        setTimeout(() => {
-            checkVisa();
-            Animated.timing(fadeAnim, {
-                toValue: 1,
-                duration: 800,
-                useNativeDriver: true,
-            }).start();
-        }, 1000);
+        Animated.timing(fadeAnim, {
+            toValue: 1,
+            duration: 500,
+            useNativeDriver: true,
+        }).start();
     }, []);
 
-    const checkVisa = () => {
-        // Normalize inputs
-        const p = passport.trim(); // Case sensitive in mock for now, but usually normalize
-        const d = destination.trim();
+    const handleCheckVisa = () => {
+        if (!passportCountry) return;
 
-        const passportRules = VISA_RULES[p];
-        if (passportRules && passportRules[d]) {
-            setResult(passportRules[d]);
-        } else {
-            setResult(VISA_RULES['default']);
-        }
+        setLoading(true);
+        setResult(null);
+
+        // Simulate API Check
+        setTimeout(() => {
+            const visaInfo = checkVisaRequirements(tripData.country, passportCountry);
+            setResult(visaInfo);
+            setLoading(false);
+        }, 2000);
     };
 
-    const handleLink = () => {
-        if (result?.link) {
-            Linking.openURL(result.link);
+    const checkVisaRequirements = (destination, passport) => {
+        // Mock Logic
+        // Real app would use an API
+
+        // Example: Iraq -> Canada = Visa Required
+        if (destination === 'Canada' && passport === 'Iraq') {
+            return {
+                required: true,
+                message: `Seems like you need a visa to visit ${destination}. Do not worry, follow this link for information on how to apply.`,
+                url: 'https://www.canada.ca/en/immigration-refugees-citizenship/services/visit-canada.html'
+            };
         }
+
+        // Example: US -> Canada = Visa Free
+        if (destination === 'Canada' && passport === 'United States') {
+            return {
+                required: false,
+                message: `Congrats! You do not need a visa to visit ${destination}. You can stay up to 180 days.`,
+                url: 'https://www.canada.ca/en/immigration-refugees-citizenship/services/visit-canada.html'
+            };
+        }
+
+        // Default Fallback logic
+        if (destination === passport) {
+            return {
+                required: false,
+                message: `Welcome home! No visa required.`,
+                url: ''
+            };
+        }
+
+        // Random logic for demo if not specific case
+        // Assume visa required for demo purposes if not same country
+        return {
+            required: true,
+            message: `Please check visa requirements for ${passport} citizens visiting ${destination}.`,
+            url: `https://www.visahq.com/${destination.toLowerCase().replace(' ', '-')}/requirements/${passport.toLowerCase().replace(' ', '-')}-resident`
+        };
     };
 
-    if (!result) {
-        return (
-            <View style={[styles.container, styles.center]}>
-                <StatusBar style="light" />
-                <Text style={styles.loadingText}>Analyzing Travel Rules...</Text>
-            </View>
-        );
-    }
-
-    const isGreen = !result.requiresVisa;
+    const handleContinue = () => {
+        navigation.navigate('HotelSelection', {
+            tripData: {
+                ...tripData,
+                visaInfo: {
+                    passportCountry,
+                    ...result
+                }
+            }
+        });
+    };
 
     return (
         <View style={styles.container}>
-            <StatusBar style="light" />
+            <StatusBar style="dark" />
             <SafeAreaView style={styles.safeArea}>
-                <Animated.View style={[styles.content, { opacity: fadeAnim }]}>
-                    <View style={styles.iconContainer}>
-                        {isGreen ? (
-                            <CheckCircle size={120} color="#22c55e" weight="fill" />
-                        ) : (
-                            <XCircle size={120} color="#ef4444" weight="fill" />
-                        )}
-                    </View>
+                <View style={styles.header}>
+                    <TouchableOpacity onPress={() => navigation.canGoBack() && navigation.goBack()} style={styles.backButton}>
+                        <ArrowLeft size={24} color="#1A1A1A" />
+                    </TouchableOpacity>
+                    <Text style={styles.headerTitle}>Visa Check</Text>
+                    <View style={{ width: 24 }} />
+                </View>
 
-                    <Text style={styles.title}>
-                        {isGreen ? "You're Good to Go!" : "Visa Required"}
-                    </Text>
+                <View style={styles.content}>
+                    <Animated.View style={[styles.card, { opacity: fadeAnim }]}>
+                        <View style={styles.iconContainer}>
+                            <Globe size={40} color="#4F46E5" />
+                        </View>
+                        <Text style={styles.title}>Let's check your entry requirements</Text>
+                        <Text style={styles.subtitle}>
+                            We need to know your passport issuing authority to determine if you need a visa for {tripData.country}.
+                        </Text>
 
-                    <Text style={styles.message}>{result.message}</Text>
+                        <View style={styles.inputContainer}>
+                            <Text style={styles.label}>Passport Issuing Authority</Text>
+                            <TouchableOpacity
+                                style={styles.inputButton}
+                                onPress={() => setShowPicker(true)}
+                            >
+                                <Text style={[styles.inputText, !passportCountry && styles.placeholderText]}>
+                                    {passportCountry || "Select Country"}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
 
-                    <View style={styles.card}>
-                        <Text style={styles.details}>{result.details}</Text>
-
-                        {!isGreen && result.link && (
-                            <TouchableOpacity style={styles.linkButton} onPress={handleLink}>
-                                <Text style={styles.linkText}>Apply for Visa</Text>
-                                <ExternalLink size={16} color="#3b82f6" />
+                        {!result && !loading && (
+                            <TouchableOpacity
+                                style={[styles.checkButton, !passportCountry && styles.disabledButton]}
+                                onPress={handleCheckVisa}
+                                disabled={!passportCountry}
+                            >
+                                <Text style={styles.checkButtonText}>Check Visa Requirements</Text>
                             </TouchableOpacity>
                         )}
-                    </View>
-                </Animated.View>
 
-                <View style={styles.footer}>
-                    <TouchableOpacity
-                        style={styles.button}
-                        onPress={() => navigation.navigate('Interests', { destination })}
-                    >
-                        <Text style={styles.buttonText}>Plan Itinerary</Text>
-                        <ArrowRight color="#fff" size={20} />
-                    </TouchableOpacity>
+                        {loading && (
+                            <View style={styles.loadingContainer}>
+                                <ActivityIndicator size="large" color="#4F46E5" />
+                                <Text style={styles.loadingText}>Please wait while we check your visa requirements...</Text>
+                            </View>
+                        )}
+
+                        {result && (
+                            <View style={styles.resultContainer}>
+                                {result.required ? (
+                                    <XCircle size={60} color="#EF4444" />
+                                ) : (
+                                    <CheckCircle size={60} color="#10B981" />
+                                )}
+                                <Text style={styles.resultMessage}>{result.message}</Text>
+
+                                {result.url ? (
+                                    <TouchableOpacity onPress={() => Linking.openURL(result.url)} style={styles.linkButton}>
+                                        <Text style={styles.linkText}>View Visa Information</Text>
+                                    </TouchableOpacity>
+                                ) : null}
+                            </View>
+                        )}
+                    </Animated.View>
                 </View>
+
+                {result && (
+                    <View style={styles.footer}>
+                        <TouchableOpacity style={styles.continueButton} onPress={handleContinue}>
+                            <Text style={styles.continueButtonText}>Continue</Text>
+                            <ArrowRight size={20} color="#FFFFFF" />
+                        </TouchableOpacity>
+                    </View>
+                )}
+
+                <SearchablePicker
+                    visible={showPicker}
+                    onClose={() => setShowPicker(false)}
+                    onSelect={(country) => {
+                        setPassportCountry(country);
+                        setResult(null);
+                    }}
+                    data={[]}
+                    searchFunction={searchCountries}
+                    placeholder="Search Passport Country"
+                />
+
             </SafeAreaView>
         </View>
     );
@@ -100,88 +187,151 @@ export default function VisaCheckScreen({ route, navigation }) {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#0f172a',
-    },
-    center: {
-        justifyContent: 'center',
-        alignItems: 'center',
+        backgroundColor: '#F9FAFB',
     },
     safeArea: {
         flex: 1,
     },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 20,
+        paddingVertical: 16,
+    },
+    headerTitle: {
+        fontSize: 18,
+        fontWeight: '700',
+        color: '#1A1A1A',
+    },
+    backButton: {
+        padding: 4,
+    },
     content: {
         flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
         padding: 24,
-    },
-    loadingText: {
-        color: '#94a3b8',
-        fontSize: 18,
-    },
-    iconContainer: {
-        marginBottom: 32,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.5,
-        shadowRadius: 10,
-        elevation: 10,
-    },
-    title: {
-        fontSize: 32,
-        fontWeight: '800',
-        color: '#f8fafc',
-        marginBottom: 12,
-        textAlign: 'center',
-    },
-    message: {
-        fontSize: 20,
-        color: '#cbd5e1',
-        marginBottom: 40,
-        textAlign: 'center',
-        fontWeight: '600',
+        justifyContent: 'center',
     },
     card: {
-        backgroundColor: '#1e293b',
+        backgroundColor: '#FFFFFF',
+        borderRadius: 24,
         padding: 24,
-        borderRadius: 20,
+        alignItems: 'center',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.1,
+        shadowRadius: 12,
+        elevation: 5,
+    },
+    iconContainer: {
+        width: 80,
+        height: 80,
+        borderRadius: 40,
+        backgroundColor: '#E0E7FF',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 24,
+    },
+    title: {
+        fontSize: 22,
+        fontWeight: '800',
+        color: '#1A1A1A',
+        textAlign: 'center',
+        marginBottom: 12,
+    },
+    subtitle: {
+        fontSize: 16,
+        color: '#6B7280',
+        textAlign: 'center',
+        marginBottom: 32,
+        lineHeight: 24,
+    },
+    inputContainer: {
+        width: '100%',
+        marginBottom: 24,
+    },
+    label: {
+        fontSize: 14,
+        fontWeight: '600',
+        color: '#374151',
+        marginBottom: 8,
+    },
+    inputButton: {
+        backgroundColor: '#F9FAFB',
+        borderWidth: 1,
+        borderColor: '#E5E7EB',
+        borderRadius: 12,
+        padding: 16,
+    },
+    inputText: {
+        fontSize: 16,
+        color: '#1A1A1A',
+    },
+    placeholderText: {
+        color: '#9CA3AF',
+    },
+    checkButton: {
+        backgroundColor: '#4F46E5',
+        paddingVertical: 16,
+        paddingHorizontal: 32,
+        borderRadius: 16,
         width: '100%',
         alignItems: 'center',
     },
-    details: {
-        color: '#94a3b8',
+    disabledButton: {
+        backgroundColor: '#A5B4FC',
+    },
+    checkButtonText: {
+        color: '#FFFFFF',
         fontSize: 16,
+        fontWeight: '700',
+    },
+    loadingContainer: {
+        alignItems: 'center',
+        gap: 16,
+        paddingVertical: 20,
+    },
+    loadingText: {
+        color: '#4F46E5',
+        fontWeight: '600',
+        textAlign: 'center',
+    },
+    resultContainer: {
+        alignItems: 'center',
+        gap: 16,
+        paddingVertical: 10,
+        width: '100%',
+    },
+    resultMessage: {
+        fontSize: 16,
+        color: '#1A1A1A',
         textAlign: 'center',
         lineHeight: 24,
-        marginBottom: 16,
+        fontWeight: '500',
     },
     linkButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 8,
-        padding: 12,
-        backgroundColor: 'rgba(59, 130, 246, 0.1)',
-        borderRadius: 12,
+        paddingVertical: 8,
     },
     linkText: {
-        color: '#3b82f6',
-        fontWeight: '700',
+        color: '#4F46E5',
+        fontWeight: '600',
+        textDecorationLine: 'underline',
     },
     footer: {
         padding: 24,
     },
-    button: {
-        backgroundColor: '#3b82f6',
+    continueButton: {
+        backgroundColor: '#1A1A1A',
+        padding: 18,
+        borderRadius: 16,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        paddingVertical: 18,
-        borderRadius: 16,
         gap: 8,
     },
-    buttonText: {
-        color: '#fff',
-        fontSize: 18,
+    continueButtonText: {
+        color: '#FFFFFF',
+        fontSize: 16,
         fontWeight: '700',
     },
 });
